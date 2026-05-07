@@ -1,0 +1,1627 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum StudentStatus {
+  ENROLLED
+  SUSPENDED
+  DROPPED
+  GRADUATED
+}
+
+enum CourseType {
+  REQUIRED
+  ELECTIVE
+  PRACTICE
+}
+
+enum CourseStatus {
+  NORMAL
+  FULL
+  CONFLICT
+  UNASSIGNED_TEACHER
+  DISABLED
+}
+
+enum EnrollmentStatus {
+  ENROLLED
+  DROPPED
+  CANCELLED
+}
+
+enum GradeAuditStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PUBLISHED
+}
+
+enum AttendanceStatus {
+  NORMAL
+  LATE
+  LEAVE
+  ABSENT
+}
+
+enum ApprovalStatus {
+  PENDING_COUNSELOR
+  PENDING_COLLEGE
+  PENDING_ACADEMIC
+  APPROVED
+  REJECTED
+  CANCELLED
+  TRANSFERRED
+}
+
+enum NotificationPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+enum NotificationStatus {
+  DRAFT
+  PUBLISHED
+  REVOKED
+}
+
+enum GraduationReviewStatus {
+  QUALIFIED
+  ABNORMAL
+  PENDING_REVIEW
+  CONFIRMED
+}
+
+enum LeavingNodeStatus {
+  PENDING
+  PROCESSING
+  DONE
+  REJECTED
+}
+
+enum TaskStatus {
+  PENDING
+  RUNNING
+  SUCCESS
+  FAILED
+  CANCELLED
+}
+
+enum DataScopeType {
+  ALL
+  ACADEMIC_ALL
+  DEPARTMENT
+  CLASS
+  TEACHER_SELF
+  STUDENT_SELF
+  PARENT_BOUND
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  name            String
+  passwordHash    String
+  avatarUrl       String?   @db.Text
+  isActive        Boolean   @default(true)
+  lastLoginAt     DateTime?
+  departmentId    String?   @db.Uuid
+  classId         String?   @db.Uuid
+  teacherId       String?   @db.Uuid
+  studentId       String?   @db.Uuid
+  parentStudentId String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  deletedAt       DateTime?
+  createdBy       String?   @db.Uuid
+  updatedBy       String?   @db.Uuid
+
+  department       Department?              @relation(fields: [departmentId], references: [id])
+  class            Class?                   @relation(fields: [classId], references: [id])
+  teacher          Teacher?                 @relation("TeacherAccount", fields: [teacherId], references: [id])
+  student          Student?                 @relation("StudentAccount", fields: [studentId], references: [id])
+  parentStudent    Student?                 @relation("ParentAccount", fields: [parentStudentId], references: [id])
+  userRoles        UserRole[]
+  loginLogs        LoginLog[]
+  auditLogs        AuditLog[]               @relation("AuditActor")
+  noticeReceives   NotificationReceiver[]
+  noticeReads      NotificationRead[]
+  uploadedFiles    UploadedFile[]           @relation("UploadedByUser")
+  importTasks      ImportTask[]             @relation("ImportCreatedByUser")
+  exportTasks      ExportTask[]             @relation("ExportCreatedByUser")
+  changeApprovals  AcademicChangeApprovalNode[] @relation("AcademicChangeApprover")
+  changeLogs       AcademicChangeLog[]      @relation("AcademicChangeLogActor")
+  gradeSubmissions GradeAuditRequest[]      @relation("GradeAuditSubmitter")
+  gradeAuditLogs   GradeAuditLog[]          @relation("GradeAuditLogActor")
+  leaveApprovals   LeaveRequest[]           @relation("LeaveApprover")
+  attendanceAdjustments AttendanceAdjustment[] @relation("AttendanceAdjustmentActor")
+  rewardsIssued    Reward[]                 @relation("RewardIssuer")
+  punishIssued     Punishment[]             @relation("PunishmentIssuer")
+  reportReviews    InternshipReport[]       @relation("InternshipReviewer")
+  graduationReviews GraduationReview[]      @relation("GraduationReviewer")
+  leavingNodes     LeavingProcessNode[]     @relation("LeavingNodeHandler")
+  notifications    Notification[]           @relation("NotificationPublisher")
+
+  @@index([departmentId, deletedAt])
+  @@index([classId, deletedAt])
+  @@index([teacherId, deletedAt])
+  @@index([studentId, deletedAt])
+  @@map("users")
+}
+
+model Role {
+  id              String      @id @default(uuid()) @db.Uuid
+  code            String      @unique
+  name            String
+  description     String?
+  isSystem        Boolean     @default(false)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+  createdBy       String?     @db.Uuid
+  updatedBy       String?     @db.Uuid
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+  dataScopes      DataScope[]
+  fieldPermissions FieldPermission[]
+
+  @@index([deletedAt])
+  @@map("roles")
+}
+
+model Permission {
+  id              String      @id @default(uuid()) @db.Uuid
+  code            String      @unique
+  name            String
+  module          String
+  action          String
+  resource        String?
+  riskLevel       Int         @default(0)
+  description     String?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  deletedAt       DateTime?
+  createdBy       String?     @db.Uuid
+  updatedBy       String?     @db.Uuid
+
+  rolePermissions RolePermission[]
+
+  @@index([module, action, deletedAt])
+  @@map("permissions")
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  deletedAt DateTime?
+  createdBy String?  @db.Uuid
+  updatedBy String?  @db.Uuid
+
+  user      User     @relation(fields: [userId], references: [id])
+  role      Role     @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, roleId])
+  @@index([roleId, deletedAt])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid()) @db.Uuid
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  deletedAt    DateTime?
+  createdBy    String?    @db.Uuid
+  updatedBy    String?    @db.Uuid
+
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@unique([roleId, permissionId])
+  @@index([permissionId, deletedAt])
+  @@map("role_permissions")
+}
+
+model DataScope {
+  id           String        @id @default(uuid()) @db.Uuid
+  roleId       String        @db.Uuid
+  scopeType    DataScopeType
+  scopeValue   String?
+  departmentId String?       @db.Uuid
+  majorId      String?       @db.Uuid
+  classId      String?       @db.Uuid
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+  createdBy    String?       @db.Uuid
+  updatedBy    String?       @db.Uuid
+
+  role         Role          @relation(fields: [roleId], references: [id])
+  department   Department?   @relation(fields: [departmentId], references: [id])
+  major        Major?        @relation(fields: [majorId], references: [id])
+  class        Class?        @relation(fields: [classId], references: [id])
+
+  @@index([roleId, scopeType, deletedAt])
+  @@index([departmentId, classId])
+  @@map("data_scopes")
+}
+
+model FieldPermission {
+  id           String   @id @default(uuid()) @db.Uuid
+  roleId       String   @db.Uuid
+  module       String
+  field        String
+  canRead      Boolean  @default(true)
+  canWrite     Boolean  @default(false)
+  isSensitive  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  deletedAt    DateTime?
+  createdBy    String?  @db.Uuid
+  updatedBy    String?  @db.Uuid
+
+  role         Role     @relation(fields: [roleId], references: [id])
+
+  @@unique([roleId, module, field])
+  @@index([module, deletedAt])
+  @@map("field_permissions")
+}
+
+model LoginLog {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @db.Uuid
+  success          Boolean  @default(true)
+  ip               String?
+  userAgent        String?
+  failedReason     String?
+  refreshTokenHash String?
+  revokedAt        DateTime?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  deletedAt        DateTime?
+
+  user             User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([revokedAt, deletedAt])
+  @@map("login_logs")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  action     String
+  actorId    String?  @db.Uuid
+  targetType String?
+  targetId   String?
+  details    Json?
+  ip         String?
+  userAgent  String?
+  requestId  String?
+  path       String?
+  method     String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
+
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+
+  @@index([action, createdAt])
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
+}
+
+model Department {
+  id          String     @id @default(uuid()) @db.Uuid
+  code        String     @unique
+  name        String     @unique
+  shortName   String?
+  status      String     @default("ACTIVE")
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?    @db.Uuid
+  updatedBy   String?    @db.Uuid
+
+  majors      Major[]
+  classes     Class[]
+  teachers    Teacher[]
+  students    Student[]
+  users       User[]
+  dataScopes  DataScope[]
+  courses     Course[]
+  changeFromRequests AcademicChangeRequest[] @relation("ChangeFromDepartment")
+  changeToRequests   AcademicChangeRequest[] @relation("ChangeToDepartment")
+
+  @@index([status, deletedAt])
+  @@map("departments")
+}
+
+model Major {
+  id          String      @id @default(uuid()) @db.Uuid
+  departmentId String     @db.Uuid
+  code        String      @unique
+  name        String
+  degreeLevel String?
+  status      String      @default("ACTIVE")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?     @db.Uuid
+  updatedBy   String?     @db.Uuid
+
+  department  Department  @relation(fields: [departmentId], references: [id])
+  classes     Class[]
+  students    Student[]
+  dataScopes  DataScope[]
+  courses     Course[]
+  changeFromRequests AcademicChangeRequest[] @relation("ChangeFromMajor")
+  changeToRequests   AcademicChangeRequest[] @relation("ChangeToMajor")
+
+  @@index([departmentId, status, deletedAt])
+  @@map("majors")
+}
+
+model Class {
+  id               String       @id @default(uuid()) @db.Uuid
+  departmentId     String       @db.Uuid
+  majorId          String       @db.Uuid
+  code             String       @unique
+  name             String
+  entryYear        Int
+  counselorId      String?      @db.Uuid
+  status           String       @default("ACTIVE")
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  deletedAt        DateTime?
+  createdBy        String?      @db.Uuid
+  updatedBy        String?      @db.Uuid
+
+  department       Department   @relation(fields: [departmentId], references: [id])
+  major            Major        @relation(fields: [majorId], references: [id])
+  counselor        Teacher?     @relation("ClassCounselor", fields: [counselorId], references: [id])
+  students         Student[]
+  users            User[]
+  dataScopes       DataScope[]
+  courseClasses    CourseClass[]
+  changeFromRequests AcademicChangeRequest[] @relation("ChangeFromClass")
+  changeToRequests   AcademicChangeRequest[] @relation("ChangeToClass")
+
+  @@index([departmentId, majorId, entryYear, deletedAt])
+  @@map("classes")
+}
+
+model Teacher {
+  id                 String           @id @default(uuid()) @db.Uuid
+  employeeNo         String           @unique
+  name               String
+  email              String           @unique
+  phone              String?
+  title              String?
+  departmentId       String           @db.Uuid
+  isActive           Boolean          @default(true)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  deletedAt          DateTime?
+  createdBy          String?          @db.Uuid
+  updatedBy          String?          @db.Uuid
+
+  department         Department       @relation(fields: [departmentId], references: [id])
+  accountUsers       User[]           @relation("TeacherAccount")
+  counselorClasses   Class[]          @relation("ClassCounselor")
+  students           Student[]        @relation("StudentCounselor")
+  courseTeachers     CourseTeacher[]
+  primaryCourses     Course[]         @relation("CoursePrimaryTeacher")
+  attendanceSessions AttendanceSession[]
+  gradeRecords       GradeRecord[]
+  gradeAuditRequests GradeAuditRequest[]
+
+  @@index([departmentId, isActive, deletedAt])
+  @@map("teachers")
+}
+
+model Student {
+  id                 String           @id @default(uuid()) @db.Uuid
+  studentNo          String           @unique
+  name               String
+  gender             Gender
+  idCard             String           @unique
+  phone              String
+  address            String
+  nation             String?
+  politics           String?
+  departmentId       String           @db.Uuid
+  majorId            String           @db.Uuid
+  classId            String           @db.Uuid
+  counselorId        String?          @db.Uuid
+  entryYear          Int
+  status             StudentStatus    @default(ENROLLED)
+  archiveCompletion  Int              @default(100)
+  gpa                Float            @default(0)
+  credits            Float            @default(0)
+  attendanceAlerts   Int              @default(0)
+  feeDue             Float            @default(0)
+  graduationRisk     String?
+  dormInfo           String?
+  emergencyContact   String?
+  avatarTone         String?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+  deletedAt          DateTime?
+  createdBy          String?          @db.Uuid
+  updatedBy          String?          @db.Uuid
+
+  department         Department       @relation(fields: [departmentId], references: [id])
+  major              Major            @relation(fields: [majorId], references: [id])
+  class              Class            @relation(fields: [classId], references: [id])
+  counselor          Teacher?         @relation("StudentCounselor", fields: [counselorId], references: [id])
+  contacts           StudentContact[]
+  guardians          StudentGuardian[]
+  academicStatuses   StudentAcademicStatus[]
+  riskTags           StudentRiskTag[]
+  files              StudentFile[]
+  accountUsers       User[]           @relation("StudentAccount")
+  parentUsers        User[]           @relation("ParentAccount")
+  academicChanges    AcademicChangeRequest[]
+  enrollments        CourseEnrollment[]
+  gradeRecords       GradeRecord[]
+  attendanceRecords  AttendanceRecord[]
+  leaveRequests      LeaveRequest[]
+  rewards            Reward[]
+  punishments        Punishment[]
+  dormAssignments    DormAssignment[]
+  feeRecords         FeeRecord[]
+  internshipRecords  InternshipRecord[]
+  graduationReviews  GraduationReview[]
+  leavingProcesses   LeavingProcess[]
+  transcripts        Transcript[]
+
+  @@index([departmentId, majorId, classId, deletedAt])
+  @@index([status, deletedAt])
+  @@map("students")
+}
+
+model StudentContact {
+  id         String   @id @default(uuid()) @db.Uuid
+  studentId  String   @db.Uuid
+  type       String
+  value      String
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  deletedAt  DateTime?
+  createdBy  String?  @db.Uuid
+  updatedBy  String?  @db.Uuid
+
+  student    Student  @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, type, deletedAt])
+  @@map("student_contacts")
+}
+
+model StudentGuardian {
+  id          String   @id @default(uuid()) @db.Uuid
+  studentId   String   @db.Uuid
+  name        String
+  relation    String
+  phone       String
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?  @db.Uuid
+  updatedBy   String?  @db.Uuid
+
+  student     Student  @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, deletedAt])
+  @@map("student_guardians")
+}
+
+model StudentAcademicStatus {
+  id          String        @id @default(uuid()) @db.Uuid
+  studentId   String        @db.Uuid
+  status      StudentStatus
+  startDate   DateTime
+  endDate     DateTime?
+  reason      String?
+  isCurrent   Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?       @db.Uuid
+  updatedBy   String?       @db.Uuid
+
+  student     Student       @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, status, isCurrent, deletedAt])
+  @@map("student_academic_status")
+}
+
+model StudentRiskTag {
+  id          String   @id @default(uuid()) @db.Uuid
+  studentId   String   @db.Uuid
+  tag         String
+  level       String?
+  source      String?
+  isActive    Boolean  @default(true)
+  detectedAt  DateTime @default(now())
+  clearedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?  @db.Uuid
+  updatedBy   String?  @db.Uuid
+
+  student     Student  @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, tag, isActive, deletedAt])
+  @@map("student_risk_tags")
+}
+
+model StudentFile {
+  id          String      @id @default(uuid()) @db.Uuid
+  studentId   String      @db.Uuid
+  fileId      String      @db.Uuid
+  category    String
+  description String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?     @db.Uuid
+  updatedBy   String?     @db.Uuid
+
+  student     Student     @relation(fields: [studentId], references: [id])
+  file        UploadedFile @relation(fields: [fileId], references: [id])
+
+  @@index([studentId, category, deletedAt])
+  @@index([fileId])
+  @@map("student_files")
+}
+
+model AcademicChangeRequest {
+  id               String         @id @default(uuid()) @db.Uuid
+  requestNo        String         @unique
+  studentId        String         @db.Uuid
+  type             String
+  fromDepartmentId String?        @db.Uuid
+  fromMajorId      String?        @db.Uuid
+  fromClassId      String?        @db.Uuid
+  toDepartmentId   String?        @db.Uuid
+  toMajorId        String?        @db.Uuid
+  toClassId        String?        @db.Uuid
+  currentNode      String
+  status           ApprovalStatus @default(PENDING_COUNSELOR)
+  reason           String
+  attachments      Json?
+  appliedAt        DateTime       @default(now())
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  deletedAt        DateTime?
+  createdBy        String?        @db.Uuid
+  updatedBy        String?        @db.Uuid
+
+  student          Student        @relation(fields: [studentId], references: [id])
+  fromDepartment   Department?    @relation("ChangeFromDepartment", fields: [fromDepartmentId], references: [id])
+  fromMajor        Major?         @relation("ChangeFromMajor", fields: [fromMajorId], references: [id])
+  fromClass        Class?         @relation("ChangeFromClass", fields: [fromClassId], references: [id])
+  toDepartment     Department?    @relation("ChangeToDepartment", fields: [toDepartmentId], references: [id])
+  toMajor          Major?         @relation("ChangeToMajor", fields: [toMajorId], references: [id])
+  toClass          Class?         @relation("ChangeToClass", fields: [toClassId], references: [id])
+  approvalNodes    AcademicChangeApprovalNode[]
+  logs             AcademicChangeLog[]
+
+  @@index([studentId, status, currentNode, appliedAt])
+  @@map("academic_change_requests")
+}
+
+model AcademicChangeApprovalNode {
+  id          String         @id @default(uuid()) @db.Uuid
+  requestId   String         @db.Uuid
+  orderNo     Int
+  nodeCode    String
+  nodeName    String
+  approverId  String?        @db.Uuid
+  status      ApprovalStatus @default(PENDING_COUNSELOR)
+  comment     String?
+  actedAt     DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?        @db.Uuid
+  updatedBy   String?        @db.Uuid
+
+  request     AcademicChangeRequest @relation(fields: [requestId], references: [id])
+  approver    User?                 @relation("AcademicChangeApprover", fields: [approverId], references: [id])
+
+  @@unique([requestId, orderNo])
+  @@index([approverId, status, deletedAt])
+  @@map("academic_change_approval_nodes")
+}
+
+model AcademicChangeLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  requestId   String   @db.Uuid
+  action      String
+  actorId     String?  @db.Uuid
+  comment     String?
+  details     Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?  @db.Uuid
+  updatedBy   String?  @db.Uuid
+
+  request     AcademicChangeRequest @relation(fields: [requestId], references: [id])
+  actor       User?                 @relation("AcademicChangeLogActor", fields: [actorId], references: [id])
+
+  @@index([requestId, createdAt])
+  @@map("academic_change_logs")
+}
+
+model Course {
+  id             String       @id @default(uuid()) @db.Uuid
+  courseCode     String       @unique
+  name           String
+  courseType     CourseType
+  credit         Float
+  hours          Int
+  capacity       Int
+  selectedCount  Int          @default(0)
+  status         CourseStatus @default(NORMAL)
+  description    String?
+  departmentId   String?      @db.Uuid
+  majorId        String?      @db.Uuid
+  termId         String?      @db.Uuid
+  primaryTeacherId String?    @db.Uuid
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?      @db.Uuid
+  updatedBy      String?      @db.Uuid
+
+  department     Department?  @relation(fields: [departmentId], references: [id])
+  major          Major?       @relation(fields: [majorId], references: [id])
+  term           AcademicTerm? @relation(fields: [termId], references: [id])
+  primaryTeacher Teacher?     @relation("CoursePrimaryTeacher", fields: [primaryTeacherId], references: [id])
+  schedules      CourseSchedule[]
+  courseTeachers CourseTeacher[]
+  courseClasses  CourseClass[]
+  enrollments    CourseEnrollment[]
+  gradeComponents GradeComponent[]
+  gradeRecords   GradeRecord[]
+  gradeAudits    GradeAuditRequest[]
+  attendanceSessions AttendanceSession[]
+
+  @@index([status, deletedAt])
+  @@index([departmentId, majorId, termId])
+  @@map("courses")
+}
+
+model CourseSchedule {
+  id          String    @id @default(uuid()) @db.Uuid
+  courseId    String    @db.Uuid
+  weekday     Int
+  startPeriod Int
+  endPeriod   Int
+  place       String
+  weekPattern String?
+  weekStart   Int?
+  weekEnd     Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?   @db.Uuid
+  updatedBy   String?   @db.Uuid
+
+  course      Course    @relation(fields: [courseId], references: [id])
+  sessions    AttendanceSession[]
+
+  @@index([courseId, weekday, deletedAt])
+  @@map("course_schedules")
+}
+
+model CourseTeacher {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  teacherId   String   @db.Uuid
+  role        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?  @db.Uuid
+  updatedBy   String?  @db.Uuid
+
+  course      Course   @relation(fields: [courseId], references: [id])
+  teacher     Teacher  @relation(fields: [teacherId], references: [id])
+
+  @@unique([courseId, teacherId])
+  @@index([teacherId, deletedAt])
+  @@map("course_teachers")
+}
+
+model CourseClass {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  classId     String   @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?  @db.Uuid
+  updatedBy   String?  @db.Uuid
+
+  course      Course   @relation(fields: [courseId], references: [id])
+  class       Class    @relation(fields: [classId], references: [id])
+
+  @@unique([courseId, classId])
+  @@index([classId, deletedAt])
+  @@map("course_classes")
+}
+
+model CourseSelectionBatch {
+  id          String      @id @default(uuid()) @db.Uuid
+  batchCode   String      @unique
+  name        String
+  termId      String?     @db.Uuid
+  startAt     DateTime
+  endAt       DateTime
+  dropDeadline DateTime?
+  maxCredits  Float       @default(24)
+  status      String      @default("OPEN")
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?     @db.Uuid
+  updatedBy   String?     @db.Uuid
+
+  term        AcademicTerm? @relation(fields: [termId], references: [id])
+  rules       CourseSelectionRule[]
+  enrollments CourseEnrollment[]
+
+  @@index([termId, status, deletedAt])
+  @@map("course_selection_batches")
+}
+
+model CourseSelectionRule {
+  id          String      @id @default(uuid()) @db.Uuid
+  batchId     String      @db.Uuid
+  ruleKey     String
+  ruleValue   String
+  description String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?     @db.Uuid
+  updatedBy   String?     @db.Uuid
+
+  batch       CourseSelectionBatch @relation(fields: [batchId], references: [id])
+
+  @@unique([batchId, ruleKey])
+  @@map("course_selection_rules")
+}
+
+model CourseEnrollment {
+  id          String           @id @default(uuid()) @db.Uuid
+  batchId     String           @db.Uuid
+  courseId    String           @db.Uuid
+  studentId   String           @db.Uuid
+  status      EnrollmentStatus @default(ENROLLED)
+  selectedAt  DateTime         @default(now())
+  droppedAt   DateTime?
+  dropReason  String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?          @db.Uuid
+  updatedBy   String?          @db.Uuid
+
+  batch       CourseSelectionBatch @relation(fields: [batchId], references: [id])
+  course      Course               @relation(fields: [courseId], references: [id])
+  student     Student              @relation(fields: [studentId], references: [id])
+  gradeRecords GradeRecord[]
+
+  @@unique([batchId, courseId, studentId])
+  @@index([studentId, status, deletedAt])
+  @@index([courseId, status, deletedAt])
+  @@map("course_enrollments")
+}
+
+model GradeComponent {
+  id          String   @id @default(uuid()) @db.Uuid
+  courseId    String   @db.Uuid
+  name        String
+  weight      Float
+  orderNo     Int
+  isRequired  Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   DateTime?
+  createdBy   String?  @db.Uuid
+  updatedBy   String?  @db.Uuid
+
+  course      Course   @relation(fields: [courseId], references: [id])
+
+  @@unique([courseId, orderNo])
+  @@map("grade_components")
+}
+
+model GradeRecord {
+  id            String           @id @default(uuid()) @db.Uuid
+  studentId     String           @db.Uuid
+  courseId      String           @db.Uuid
+  enrollmentId  String?          @db.Uuid
+  teacherId     String?          @db.Uuid
+  regularScore  Float?
+  midtermScore  Float?
+  finalScore    Float?
+  experimentScore Float?
+  totalScore    Float?
+  gpa           Float?
+  isPassed      Boolean          @default(false)
+  status        GradeAuditStatus @default(DRAFT)
+  remarks       String?
+  submittedAt   DateTime?
+  publishedAt   DateTime?
+  visibleToStudent Boolean       @default(false)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?          @db.Uuid
+  updatedBy     String?          @db.Uuid
+
+  student       Student          @relation(fields: [studentId], references: [id])
+  course        Course           @relation(fields: [courseId], references: [id])
+  enrollment    CourseEnrollment? @relation(fields: [enrollmentId], references: [id])
+  teacher       Teacher?         @relation(fields: [teacherId], references: [id])
+
+  @@unique([studentId, courseId])
+  @@index([courseId, status, deletedAt])
+  @@index([studentId, publishedAt, deletedAt])
+  @@map("grade_records")
+}
+
+model GradeAuditRequest {
+  id            String           @id @default(uuid()) @db.Uuid
+  requestNo     String           @unique
+  courseId      String           @db.Uuid
+  teacherId     String?          @db.Uuid
+  submittedBy   String?          @db.Uuid
+  status        GradeAuditStatus @default(SUBMITTED)
+  studentCount  Int              @default(0)
+  enteredCount  Int              @default(0)
+  missingCount  Int              @default(0)
+  abnormalCount Int              @default(0)
+  summary       String?
+  submittedAt   DateTime         @default(now())
+  reviewedAt    DateTime?
+  publishedAt   DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?          @db.Uuid
+  updatedBy     String?          @db.Uuid
+
+  course        Course           @relation(fields: [courseId], references: [id])
+  teacher       Teacher?         @relation(fields: [teacherId], references: [id])
+  submitter     User?            @relation("GradeAuditSubmitter", fields: [submittedBy], references: [id])
+  logs          GradeAuditLog[]
+
+  @@index([status, submittedAt, deletedAt])
+  @@map("grade_audit_requests")
+}
+
+model GradeAuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  requestId     String   @db.Uuid
+  action        String
+  actorId       String?  @db.Uuid
+  comment       String?
+  details       Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?  @db.Uuid
+  updatedBy     String?  @db.Uuid
+
+  request       GradeAuditRequest @relation(fields: [requestId], references: [id])
+  actor         User?             @relation("GradeAuditLogActor", fields: [actorId], references: [id])
+
+  @@index([requestId, createdAt])
+  @@map("grade_audit_logs")
+}
+
+model Transcript {
+  id            String       @id @default(uuid()) @db.Uuid
+  studentId     String       @db.Uuid
+  termId        String       @db.Uuid
+  totalCredits  Float        @default(0)
+  earnedCredits Float        @default(0)
+  gpa           Float        @default(0)
+  rank          Int?
+  classRank     Int?
+  status        String       @default("NORMAL")
+  generatedAt   DateTime     @default(now())
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?      @db.Uuid
+  updatedBy     String?      @db.Uuid
+
+  student       Student      @relation(fields: [studentId], references: [id])
+  term          AcademicTerm @relation(fields: [termId], references: [id])
+
+  @@unique([studentId, termId])
+  @@index([termId, deletedAt])
+  @@map("transcripts")
+}
+
+model AttendanceSession {
+  id            String      @id @default(uuid()) @db.Uuid
+  courseId      String      @db.Uuid
+  scheduleId    String?     @db.Uuid
+  teacherId     String?     @db.Uuid
+  sessionDate   DateTime
+  startAt       DateTime
+  endAt         DateTime
+  place         String
+  expectedCount Int         @default(0)
+  checkInMethod String?
+  qrToken       String?
+  qrIssuedAt    DateTime?
+  qrTokenExpiresAt DateTime?
+  qrRefreshIntervalSec Int  @default(30)
+  status        String      @default("OPEN")
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?     @db.Uuid
+  updatedBy     String?     @db.Uuid
+
+  course        Course      @relation(fields: [courseId], references: [id])
+  schedule      CourseSchedule? @relation(fields: [scheduleId], references: [id])
+  teacher       Teacher?    @relation(fields: [teacherId], references: [id])
+  records       AttendanceRecord[]
+  leaveRequests LeaveRequest[]
+
+  @@unique([courseId, sessionDate, startAt])
+  @@index([status, sessionDate, deletedAt])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id            String           @id @default(uuid()) @db.Uuid
+  sessionId     String           @db.Uuid
+  studentId     String           @db.Uuid
+  status        AttendanceStatus @default(NORMAL)
+  checkInTime   DateTime?
+  leaveStatus   String?
+  reason        String?
+  remark        String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?          @db.Uuid
+  updatedBy     String?          @db.Uuid
+
+  session       AttendanceSession @relation(fields: [sessionId], references: [id])
+  student       Student           @relation(fields: [studentId], references: [id])
+  adjustments   AttendanceAdjustment[]
+
+  @@unique([sessionId, studentId])
+  @@index([studentId, status, deletedAt])
+  @@map("attendance_records")
+}
+
+model AttendanceAdjustment {
+  id            String           @id @default(uuid()) @db.Uuid
+  recordId      String           @db.Uuid
+  fromStatus    AttendanceStatus
+  toStatus      AttendanceStatus
+  fromCheckInTime DateTime?
+  toCheckInTime DateTime?
+  reason        String
+  actorId       String?          @db.Uuid
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?          @db.Uuid
+  updatedBy     String?          @db.Uuid
+
+  record        AttendanceRecord @relation(fields: [recordId], references: [id])
+  actor         User?            @relation("AttendanceAdjustmentActor", fields: [actorId], references: [id])
+
+  @@index([recordId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("attendance_adjustments")
+}
+
+model LeaveRequest {
+  id            String      @id @default(uuid()) @db.Uuid
+  studentId     String      @db.Uuid
+  sessionId     String      @db.Uuid
+  startAt       DateTime?
+  endAt         DateTime?
+  reason        String
+  status        String      @default("PENDING")
+  approverId    String?     @db.Uuid
+  appliedAt     DateTime    @default(now())
+  approvedAt    DateTime?
+  rejectedReason String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?     @db.Uuid
+  updatedBy     String?     @db.Uuid
+
+  student       Student     @relation(fields: [studentId], references: [id])
+  session       AttendanceSession @relation(fields: [sessionId], references: [id])
+  approver      User?       @relation("LeaveApprover", fields: [approverId], references: [id])
+
+  @@index([studentId, status, deletedAt])
+  @@index([sessionId, status, deletedAt])
+  @@map("leave_requests")
+}
+
+model Reward {
+  id            String   @id @default(uuid()) @db.Uuid
+  studentId     String   @db.Uuid
+  type          String
+  level         String?
+  title         String
+  description   String?
+  happenedAt    DateTime
+  issuerId      String?  @db.Uuid
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?  @db.Uuid
+  updatedBy     String?  @db.Uuid
+
+  student       Student  @relation(fields: [studentId], references: [id])
+  issuer        User?    @relation("RewardIssuer", fields: [issuerId], references: [id])
+
+  @@index([studentId, happenedAt, deletedAt])
+  @@map("rewards")
+}
+
+model Punishment {
+  id            String   @id @default(uuid()) @db.Uuid
+  studentId     String   @db.Uuid
+  type          String
+  level         String?
+  title         String
+  description   String?
+  happenedAt    DateTime
+  issuerId      String?  @db.Uuid
+  isResolved    Boolean  @default(false)
+  resolvedAt    DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?  @db.Uuid
+  updatedBy     String?  @db.Uuid
+
+  student       Student  @relation(fields: [studentId], references: [id])
+  issuer        User?    @relation("PunishmentIssuer", fields: [issuerId], references: [id])
+
+  @@index([studentId, isResolved, deletedAt])
+  @@map("punishments")
+}
+
+model DormBuilding {
+  id            String    @id @default(uuid()) @db.Uuid
+  buildingCode  String    @unique
+  name          String
+  campus        String?
+  gender        String?
+  capacity      Int       @default(0)
+  manager       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+
+  rooms         DormRoom[]
+
+  @@index([campus, deletedAt])
+  @@map("dorm_buildings")
+}
+
+model DormRoom {
+  id            String    @id @default(uuid()) @db.Uuid
+  buildingId    String    @db.Uuid
+  roomNo        String
+  floor         Int?
+  capacity      Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+
+  building      DormBuilding @relation(fields: [buildingId], references: [id])
+  beds          DormBed[]
+
+  @@unique([buildingId, roomNo])
+  @@index([buildingId, deletedAt])
+  @@map("dorm_rooms")
+}
+
+model DormBed {
+  id            String    @id @default(uuid()) @db.Uuid
+  roomId        String    @db.Uuid
+  bedNo         String
+  status        String    @default("AVAILABLE")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+
+  room          DormRoom  @relation(fields: [roomId], references: [id])
+  assignments   DormAssignment[]
+
+  @@unique([roomId, bedNo])
+  @@index([status, deletedAt])
+  @@map("dorm_beds")
+}
+
+model DormAssignment {
+  id            String    @id @default(uuid()) @db.Uuid
+  studentId     String    @db.Uuid
+  bedId         String    @db.Uuid
+  checkInDate   DateTime
+  checkOutDate  DateTime?
+  status        String    @default("ACTIVE")
+  note          String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+
+  student       Student   @relation(fields: [studentId], references: [id])
+  bed           DormBed   @relation(fields: [bedId], references: [id])
+
+  @@index([studentId, status, deletedAt])
+  @@index([bedId, status, deletedAt])
+  @@map("dorm_assignments")
+}
+
+model FeeItem {
+  id            String      @id @default(uuid()) @db.Uuid
+  itemCode      String      @unique
+  name          String
+  category      String
+  amount        Float
+  termId        String?     @db.Uuid
+  isMandatory   Boolean     @default(true)
+  dueRule       String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?     @db.Uuid
+  updatedBy     String?     @db.Uuid
+
+  term          AcademicTerm? @relation(fields: [termId], references: [id])
+  records       FeeRecord[]
+
+  @@index([termId, category, deletedAt])
+  @@map("fee_items")
+}
+
+model FeeRecord {
+  id            String    @id @default(uuid()) @db.Uuid
+  studentId     String    @db.Uuid
+  feeItemId     String    @db.Uuid
+  amount        Float
+  dueDate       DateTime
+  paidAt        DateTime?
+  status        String    @default("UNPAID")
+  paymentMethod String?
+  transactionNo String?   @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+
+  student       Student   @relation(fields: [studentId], references: [id])
+  feeItem       FeeItem   @relation(fields: [feeItemId], references: [id])
+
+  @@index([studentId, status, dueDate, deletedAt])
+  @@index([feeItemId, deletedAt])
+  @@map("fee_records")
+}
+
+model InternshipRecord {
+  id            String    @id @default(uuid()) @db.Uuid
+  studentId     String    @db.Uuid
+  companyName   String
+  position      String?
+  mentor        String?
+  startDate     DateTime
+  endDate       DateTime?
+  status        String    @default("IN_PROGRESS")
+  score         Float?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+
+  student       Student   @relation(fields: [studentId], references: [id])
+  reports       InternshipReport[]
+
+  @@index([studentId, status, deletedAt])
+  @@map("internship_records")
+}
+
+model InternshipReport {
+  id            String    @id @default(uuid()) @db.Uuid
+  recordId      String    @db.Uuid
+  reportNo      String    @unique
+  title         String
+  content       String?
+  submittedAt   DateTime  @default(now())
+  reviewedAt    DateTime?
+  reviewStatus  String    @default("SUBMITTED")
+  reviewerId    String?   @db.Uuid
+  score         Float?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?   @db.Uuid
+  updatedBy     String?   @db.Uuid
+
+  record        InternshipRecord @relation(fields: [recordId], references: [id])
+  reviewer      User?            @relation("InternshipReviewer", fields: [reviewerId], references: [id])
+
+  @@index([recordId, reviewStatus, deletedAt])
+  @@map("internship_reports")
+}
+
+model Notification {
+  id            String             @id @default(uuid()) @db.Uuid
+  noticeNo      String             @unique
+  title         String
+  content       String
+  scope         String
+  priority      NotificationPriority @default(NORMAL)
+  status        NotificationStatus @default(DRAFT)
+  publisherId   String?            @db.Uuid
+  publishedAt   DateTime?
+  revokedAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  deletedAt     DateTime?
+  createdBy     String?            @db.Uuid
+  updatedBy     String?            @db.Uuid
+
+  publisher     User?              @relation("NotificationPublisher", fields: [publisherId], references: [id])
+  receivers     NotificationReceiver[]
+  reads         NotificationRead[]
+
+  @@index([status, priority, publishedAt, deletedAt])
+  @@map("notifications")
+}
+
+model NotificationReceiver {
+  id             String       @id @default(uuid()) @db.Uuid
+  notificationId String       @db.Uuid
+  userId         String       @db.Uuid
+  deliveryStatus String       @default("PENDING")
+  deliveredAt    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+
+  notification   Notification @relation(fields: [notificationId], references: [id])
+  user           User         @relation(fields: [userId], references: [id])
+
+  @@unique([notificationId, userId])
+  @@index([userId, deliveryStatus, deletedAt])
+  @@map("notification_receivers")
+}
+
+model NotificationRead {
+  id             String       @id @default(uuid()) @db.Uuid
+  notificationId String       @db.Uuid
+  userId         String       @db.Uuid
+  readAt         DateTime     @default(now())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  deletedAt      DateTime?
+
+  notification   Notification @relation(fields: [notificationId], references: [id])
+  user           User         @relation(fields: [userId], references: [id])
+
+  @@unique([notificationId, userId])
+  @@index([userId, readAt, deletedAt])
+  @@map("notification_reads")
+}
+
+model GraduationBatch {
+  id             String      @id @default(uuid()) @db.Uuid
+  batchCode      String      @unique
+  name           String
+  termId         String?     @db.Uuid
+  status         String      @default("DRAFT")
+  totalCount     Int         @default(0)
+  qualifiedCount Int         @default(0)
+  abnormalCount  Int         @default(0)
+  pendingCount   Int         @default(0)
+  confirmedCount Int         @default(0)
+  runAt          DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?     @db.Uuid
+  updatedBy      String?     @db.Uuid
+
+  term           AcademicTerm? @relation(fields: [termId], references: [id])
+  reviews        GraduationReview[]
+  leavingProcesses LeavingProcess[]
+
+  @@index([status, termId, deletedAt])
+  @@map("graduation_batches")
+}
+
+model GraduationReview {
+  id             String                @id @default(uuid()) @db.Uuid
+  batchId        String                @db.Uuid
+  studentId      String                @db.Uuid
+  status         GraduationReviewStatus @default(PENDING_REVIEW)
+  reviewSummary  String?
+  blockers       Json?
+  reminders      Json?
+  reviewerId     String?               @db.Uuid
+  reviewedAt     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?               @db.Uuid
+  updatedBy      String?               @db.Uuid
+
+  batch          GraduationBatch       @relation(fields: [batchId], references: [id])
+  student        Student               @relation(fields: [studentId], references: [id])
+  reviewer       User?                 @relation("GraduationReviewer", fields: [reviewerId], references: [id])
+  checkItems     GraduationCheckItem[]
+
+  @@unique([batchId, studentId])
+  @@index([status, reviewedAt, deletedAt])
+  @@map("graduation_reviews")
+}
+
+model GraduationCheckItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  reviewId       String   @db.Uuid
+  itemCode       String
+  itemName       String
+  isBlocking     Boolean  @default(true)
+  passed         Boolean  @default(false)
+  detail         String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?  @db.Uuid
+  updatedBy      String?  @db.Uuid
+
+  review         GraduationReview @relation(fields: [reviewId], references: [id])
+
+  @@unique([reviewId, itemCode])
+  @@index([reviewId, passed, deletedAt])
+  @@map("graduation_check_items")
+}
+
+model LeavingProcess {
+  id             String   @id @default(uuid()) @db.Uuid
+  batchId        String   @db.Uuid
+  studentId      String   @db.Uuid
+  status         String   @default("PENDING")
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?  @db.Uuid
+  updatedBy      String?  @db.Uuid
+
+  batch          GraduationBatch @relation(fields: [batchId], references: [id])
+  student        Student         @relation(fields: [studentId], references: [id])
+  nodes          LeavingProcessNode[]
+
+  @@unique([batchId, studentId])
+  @@index([status, deletedAt])
+  @@map("leaving_processes")
+}
+
+model LeavingProcessNode {
+  id             String           @id @default(uuid()) @db.Uuid
+  processId      String           @db.Uuid
+  nodeCode       String
+  nodeName       String
+  status         LeavingNodeStatus @default(PENDING)
+  handlerId      String?          @db.Uuid
+  handledAt      DateTime?
+  comment        String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?          @db.Uuid
+  updatedBy      String?          @db.Uuid
+
+  process        LeavingProcess   @relation(fields: [processId], references: [id])
+  handler        User?            @relation("LeavingNodeHandler", fields: [handlerId], references: [id])
+
+  @@unique([processId, nodeCode])
+  @@index([status, handlerId, deletedAt])
+  @@map("leaving_process_nodes")
+}
+
+model AcademicTerm {
+  id             String      @id @default(uuid()) @db.Uuid
+  termCode       String      @unique
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  isCurrent      Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?     @db.Uuid
+  updatedBy      String?     @db.Uuid
+
+  courses        Course[]
+  selectionBatches CourseSelectionBatch[]
+  transcripts    Transcript[]
+  feeItems       FeeItem[]
+  graduationBatches GraduationBatch[]
+
+  @@index([isCurrent, deletedAt])
+  @@map("academic_terms")
+}
+
+model DictionaryType {
+  id             String    @id @default(uuid()) @db.Uuid
+  typeCode       String    @unique
+  name           String
+  description    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?   @db.Uuid
+  updatedBy      String?   @db.Uuid
+
+  items          DictionaryItem[]
+
+  @@map("dictionary_types")
+}
+
+model DictionaryItem {
+  id             String    @id @default(uuid()) @db.Uuid
+  typeId         String    @db.Uuid
+  itemCode       String
+  label          String
+  value          String
+  sort           Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?   @db.Uuid
+  updatedBy      String?   @db.Uuid
+
+  type           DictionaryType @relation(fields: [typeId], references: [id])
+
+  @@unique([typeId, itemCode])
+  @@index([typeId, sort, deletedAt])
+  @@map("dictionary_items")
+}
+
+model SystemSetting {
+  id             String    @id @default(uuid()) @db.Uuid
+  settingKey     String    @unique
+  settingValue   String
+  valueType      String    @default("STRING")
+  description    String?
+  isSensitive    Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+  createdBy      String?   @db.Uuid
+  updatedBy      String?   @db.Uuid
+
+  @@index([isSensitive, deletedAt])
+  @@map("system_settings")
+}
+
+model ImportTask {
+  id                String      @id @default(uuid()) @db.Uuid
+  taskNo            String      @unique
+  taskType          String
+  status            TaskStatus  @default(PENDING)
+  fileId            String?     @db.Uuid
+  errorReportFileId String?     @db.Uuid
+  totalRows         Int         @default(0)
+  successRows       Int         @default(0)
+  failedRows        Int         @default(0)
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdBy         String?     @db.Uuid
+  updatedBy         String?     @db.Uuid
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  deletedAt         DateTime?
+
+  file              UploadedFile? @relation("ImportSourceFile", fields: [fileId], references: [id])
+  errorReportFile   UploadedFile? @relation("ImportErrorFile", fields: [errorReportFileId], references: [id])
+  creator           User?         @relation("ImportCreatedByUser", fields: [createdBy], references: [id])
+
+  @@index([status, taskType, createdAt, deletedAt])
+  @@map("import_tasks")
+}
+
+model ExportTask {
+  id                String      @id @default(uuid()) @db.Uuid
+  taskNo            String      @unique
+  taskType          String
+  status            TaskStatus  @default(PENDING)
+  fileId            String?     @db.Uuid
+  filters           Json?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdBy         String?     @db.Uuid
+  updatedBy         String?     @db.Uuid
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  deletedAt         DateTime?
+
+  file              UploadedFile? @relation("ExportResultFile", fields: [fileId], references: [id])
+  creator           User?         @relation("ExportCreatedByUser", fields: [createdBy], references: [id])
+
+  @@index([status, taskType, createdAt, deletedAt])
+  @@map("export_tasks")
+}
+
+model UploadedFile {
+  id                String      @id @default(uuid()) @db.Uuid
+  fileKey           String      @unique
+  originalName      String
+  mimeType          String
+  fileSize          Int
+  storageMode       String      @default("LOCAL")
+  bucket            String?
+  objectPath        String
+  checksum          String?
+  uploadedBy        String?     @db.Uuid
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  deletedAt         DateTime?
+
+  uploader          User?       @relation("UploadedByUser", fields: [uploadedBy], references: [id])
+  studentFiles      StudentFile[]
+  importSourceTasks ImportTask[] @relation("ImportSourceFile")
+  importErrorTasks  ImportTask[] @relation("ImportErrorFile")
+  exportTasks       ExportTask[] @relation("ExportResultFile")
+
+  @@index([uploadedBy, createdAt, deletedAt])
+  @@map("uploaded_files")
+}
